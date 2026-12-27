@@ -500,7 +500,7 @@ def test_approx_df_equality_same():
     assert_approx_df_equality(df1, df2, 0.1)
 ```
 
-The `assert_approx_df_equality` method is smart and will only perform approximate equality operations for floating point numbers in DataFrames.  It'll perform regular equality for strings and other types.
+The `assert_approx_df_equality` method is smart and will only perform approximate equality operations for floating point numbers in DataFrames.  It'll perform regular equality for strings and other types.  The precision also applies to floating point numbers nested inside arrays, structs and maps.
 
 Let's perform an approximate equality comparison for two DataFrames that are not equal.
 
