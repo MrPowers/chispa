@@ -74,12 +74,15 @@ def _sort_columns_for_column_order_comparison(df: DataFrame) -> DataFrame:
     ])
 
 
-def _sort_df_for_row_order_comparison(df: DataFrame) -> DataFrame:
+def _sort_df_for_row_order_comparison(df: DataFrame, sort_nested_by_value: bool = False) -> DataFrame:
     """Sort DataFrame for row-order-insensitive comparison.
 
     Struct/array columns use hash() for efficient sorting. Columns containing
     MapType anywhere in their type tree use to_json() instead, because Spark's
     hash() does not support MapType.
+
+    Set sort_nested_by_value for approximate comparisons: close floats have
+    unrelated hashes, so sorting by hash() would pair up the wrong rows.
     """
     sort_exprs: list[Column] = []
     has_complex = False
@@ -89,6 +92,8 @@ def _sort_df_for_row_order_comparison(df: DataFrame) -> DataFrame:
             has_complex = True
             if _contains_map_type(field.dataType):
                 sort_exprs.append(F.to_json(col))
+            elif sort_nested_by_value:
+                sort_exprs.append(col)
             else:
                 sort_exprs.append(F.hash(col))
         else:
@@ -190,7 +195,7 @@ def assert_approx_df_equality(
     if ignore_columns:
         transforms.append(lambda df: df.drop(*ignore_columns))
     if ignore_row_order:
-        transforms.append(_sort_df_for_row_order_comparison)
+        transforms.append(lambda df: _sort_df_for_row_order_comparison(df, sort_nested_by_value=True))
 
     df1 = reduce(lambda acc, fn: fn(acc), transforms, df1)
     df2 = reduce(lambda acc, fn: fn(acc), transforms, df2)

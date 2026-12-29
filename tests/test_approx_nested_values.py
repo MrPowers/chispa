@@ -49,3 +49,30 @@ def describe_assert_approx_df_equality_with_nested_values():
             assert_approx_df_equality(nans, nans, 0.1)
         with pytest.raises(DataFramesNotEqualError):
             assert_approx_df_equality(nans, infs, 0.1, allow_nan_equality=True)
+
+    @pytest.mark.parametrize(
+        "data_type,wrap",
+        [
+            ("array<double>", lambda x: [x]),
+            ("struct<x:double>", lambda x: (x,)),
+            ("array<struct<x:double>>", lambda x: [(x,)]),
+        ],
+    )
+    def it_ignores_row_order_for_close_nested_floats(spark: SparkSession, data_type, wrap):
+        schema = f"col {data_type}"
+        values = [1.0, 2.0, 3.0, 4.0, 5.0]
+        df1 = spark.createDataFrame([(wrap(x),) for x in values], schema)
+        close = spark.createDataFrame([(wrap(x + 0.01),) for x in reversed(values)], schema)
+        assert_approx_df_equality(df1, close, 0.1, ignore_row_order=True)
+        with pytest.raises(DataFramesNotEqualError):
+            assert_approx_df_equality(df1, close, 0.1)
+        far = spark.createDataFrame([(wrap(x),) for x in [5.0, 4.0, 3.5, 2.0, 1.0]], schema)
+        with pytest.raises(DataFramesNotEqualError):
+            assert_approx_df_equality(df1, far, 0.1, ignore_row_order=True)
+
+    def it_ignores_row_order_with_nulls_and_nan_in_nested_values(spark: SparkSession):
+        schema = "col struct<x:double,y:string>"
+        nan = float("nan")
+        df1 = spark.createDataFrame([((1.0, "a"),), ((nan, "b"),), (None,), ((None, "c"),), ((3.0, "d"),)], schema)
+        df2 = spark.createDataFrame([((3.01, "d"),), ((None, "c"),), ((nan, "b"),), ((1.01, "a"),), (None,)], schema)
+        assert_approx_df_equality(df1, df2, 0.1, allow_nan_equality=True, ignore_row_order=True)
